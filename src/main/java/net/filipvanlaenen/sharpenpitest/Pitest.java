@@ -62,7 +62,10 @@ abstract class Pitest {
          */
         @Override
         void execute() {
-            // TODO
+            executeBashCommand("mvn clean install");
+            executeBashCommand("mvn org.pitest:pitest-maven:mutationCoverage");
+            // TODO: Create a directory to store the report: mkdir -p ../${dirname}-pit-reports/
+            // TODO: Move the report: mv target/pit-reports/* ../${dirname}-pit-reports/
         }
     }
 
@@ -72,6 +75,7 @@ abstract class Pitest {
      * @param bashCommand The Bash command to execute.
      * @return The output as an ordered collection of Strings.
      */
+
     private static OrderedCollection<String> executeBashCommand(final String bashCommand) {
         ProcessBuilder processBuilder = new ProcessBuilder("bash", "-c", bashCommand);
         ModifiableOrderedCollection<String> result = ModifiableOrderedCollection.empty();
