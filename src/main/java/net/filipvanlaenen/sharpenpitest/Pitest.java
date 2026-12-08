@@ -56,7 +56,7 @@ abstract class Pitest {
     /**
      * The general version of Pitest, running Pitest on the project as a whole.
      */
-    private static final class PlainPitest extends Pitest {
+    static final class PlainPitest extends Pitest {
         /**
          * Runs Pitest on the project as a whole.
          */
