@@ -54,30 +54,24 @@ last_pit_report_dir = Dir.glob("../#{pit_reports_dir}/*/").map { |f| f.split('/'
 end.max
 
 package_dirs = Dir.glob("../#{pit_reports_dir}/#{last_pit_report_dir}/*/").map { |f| f.split('/').last }
-unless package_filter.nil?
-  if package_dirs.include?(package_filter)
-    package_dirs = [package_filter]
-  else
-    puts "WARNING: Package #{package_filter} could not be found in the list of packages; will continue without" \
-         " package filter."
-  end
+if package_filter && !package_dirs.include?(package_filter)
+  puts "WARNING: Package #{package_filter} could not be found in the list of packages; will continue without" \
+       " package filter."
+  package_filter = nil
 end
 
-class_names = []
-package_dir_by_class_name = {}
-package_dirs.map do |package_dir|
-  local_class_names = Dir.glob("../#{pit_reports_dir}/#{last_pit_report_dir}/#{package_dir}/*").map do |f|
-    f.split('/').last.chomp('.java.html')
+classes = package_dirs.flat_map do |package_dir|
+  Dir.glob("../#{pit_reports_dir}/#{last_pit_report_dir}/#{package_dir}/*.java.html").map do |file|
+    [File.basename(file, '.java.html'), package_dir]
   end
-  class_names << local_class_names
-  local_class_names.each { |lc| package_dir_by_class_name[lc] = package_dir }
 end
-if class_names.empty?
+# Keep the same focused report names whether or not a package filter is active.
+name_counts = classes.map(&:first).tally
+classes.select! { |_, package_dir| package_dir == package_filter } if package_filter
+if classes.empty?
   puts 'No classes found in the reports, or no reports generated.'
   exit
 end
-class_names.flatten!.sort!
-class_names.delete('index.html')
 
 ignore_map = Hash.new(0)
 if File.exist?('pitest.ignore')
@@ -89,27 +83,29 @@ if File.exist?('pitest.ignore')
 end
 
 coverages = []
-class_names.each do |class_name|
-  test_name = "#{class_name}Test"
-  `pitest #{test_name}` unless report_only
-  last_pit_report_dir = Dir.glob("../#{pit_reports_dir}/#{test_name}/*/").map { |f| f.split('/').last }.select do |f|
-    /^\d+$/.match?(f)
-  end.max
-  index_file_name = "../#{pit_reports_dir}/#{test_name}/#{last_pit_report_dir}/" \
-                    "#{package_dir_by_class_name[class_name]}/index.html"
+classes.sort.each do |class_name, package_dir|
+  qualified_name = "#{package_dir}.#{class_name}"
+  display_name = name_counts[class_name] > 1 ? qualified_name : class_name
+  test_name = "#{display_name}Test"
+  system('pitest', test_name) unless report_only
+  report_dir = "../#{pit_reports_dir}/#{test_name}"
+  # Older runs stored all packages under the same simple test name.
+  report_dir = "../#{pit_reports_dir}/#{class_name}Test" if report_only && !Dir.exist?(report_dir)
+  timestamp = Dir.glob("#{report_dir}/*/").map { |f| File.basename(f) }.grep(/^\d+$/).max
+  index_file_name = "#{report_dir}/#{timestamp}/#{package_dir}/index.html"
   if File.exist?(index_file_name)
     index_content = File.read(index_file_name)
     index_content.scan(%r{<tr>.*?</tr>}m) do |mtch|
-	  if mtch =~ />#{class_name}\.java/m
-	    java_content = File.read("src/main/java/#{package_dir_by_class_name[class_name].split('.').join('/')}/#{class_name}.java")
+	  if mtch =~ />#{Regexp.escape(class_name)}\.java</m
+	    java_content = File.read("src/main/java/#{package_dir.tr('.', '/')}/#{class_name}.java")
 	    equivalent_mutants = java_content.scan(%r{//\s+EQMU:}).count
 	    coverage_td = mtch.scan(%r{<td>.*?</td>}m)[2]
 	    coverage = coverage_td.scan(%r{<div class="coverage_legend">(\d+/\d+)</div>}).first.first.split('/')
-	    killed = coverage.first.to_i + equivalent_mutants + ignore_map[class_name]
+	    killed = coverage.first.to_i + equivalent_mutants + ignore_map.fetch(qualified_name, ignore_map[class_name])
 	    number = coverage.last.to_i
 	    survived = number - killed
 	    percentage = killed.to_f / number
-        coverages << [class_name, killed, number, survived, percentage]
+        coverages << [display_name, killed, number, survived, percentage]
       end
     end
   else

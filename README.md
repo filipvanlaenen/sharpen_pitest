@@ -103,6 +103,11 @@ sharpen_pitest.rb -r
 
 This time, the script doesn't run PITEST at all, it just aggregates the results from the already existing reports.
 
+If two packages contain a class named `Circle`, the report uses qualified names such as `shapes.Circle` and
+`drawing.Circle`. Run `pitest shapes.CircleTest` to refresh just the first one. The package filter uses the same
+report directories, and `-r` can still read older reports stored under `CircleTest`. A qualified entry such as
+`shapes.Circle:1` in `pitest.ignore` takes precedence over a shared `Circle` entry.
+
 Try this:
 
 ```

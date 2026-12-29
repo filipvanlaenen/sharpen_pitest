@@ -16,7 +16,7 @@ function plain_pit() {
 # Comment in all @Test tags for the test base class (recursively, if any)
 function enable_testbases() {
   local testclass=$1
-  extension=$(find . -type f -name "$testclass.java" -exec grep -z -o 'extends.* \w*TestBase' {} + | sed 's/\x0//g')
+  extension=$(find . -type f -path "*/${testclass//.//}.java" -exec grep -z -o 'extends.* \w*TestBase' {} + | sed 's/\x0//g')
   extensionwithoutnull=`echo $extension | sed 's/\x0//g'`
   testbaseclass=`echo "$extensionwithoutnull" | awk '{print $NF}'`
   if ! [[ -z "$testbaseclass" ]]
@@ -36,8 +36,8 @@ function focused_pit() {
   # Comment out all @Test tags in Java files ending with Test and TestBase
   find . -type f -name "*Test.java" -exec sed -i 's/@Test/\/\/ @Test/g' {} +
   find . -type f -name "*TestBase.java" -exec sed -i 's/@Test/\/\/ @Test/g' {} +
-  # Comment in all @Test tags for the class whose name is provided.
-  find . -type f -name "$testclass.java" -exec sed -i 's/\/\/ @Test/@Test/g' {} +
+  # A qualified class name restricts the match to the requested package.
+  find . -type f -path "*/${testclass//.//}.java" -exec sed -i 's/\/\/ @Test/@Test/g' {} +
   # Comment in all @Test tags for the test base class (if any)
   enable_testbases "$testclass"
   # Run PIT
